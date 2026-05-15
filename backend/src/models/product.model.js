@@ -35,7 +35,7 @@ const productSchema = new mongoose.Schema(
     },
     sizes: [{
       type: String,
-      enum: ['1-2Y', '2-3Y', '3-4Y', '4-5Y', '5-6Y', '6-7Y', '7-8Y', '8-9Y', '9-10Y', '10-11Y', '11-12Y', 'XS', 'S', 'M', 'L', 'XL'],
+      enum: ['1-2Y','2-3Y','3-4Y','4-5Y','5-6Y','6-7Y','7-8Y','8-9Y','9-10Y','10-11Y','11-12Y','XS','S','M','L','XL'],
     }],
     colors: [{
       name: { type: String, required: true },
@@ -50,25 +50,11 @@ const productSchema = new mongoose.Schema(
       url: { type: String },
       publicId: { type: String },
     },
-    featured: {
-      type: Boolean,
-      default: false,
-    },
-    inStock: {
-      type: Boolean,
-      default: true,
-    },
+    featured: { type: Boolean, default: false },
+    inStock: { type: Boolean, default: true },
     tags: [String],
-    rating: {
-      type: Number,
-      default: 0,
-      min: 0,
-      max: 5,
-    },
-    reviewCount: {
-      type: Number,
-      default: 0,
-    },
+    rating: { type: Number, default: 0, min: 0, max: 5 },
+    reviewCount: { type: Number, default: 0 },
   },
   {
     timestamps: true,
@@ -77,15 +63,38 @@ const productSchema = new mongoose.Schema(
   }
 );
 
-// Generate slug before saving
-productSchema.pre('save', function (next) {
-  if (!this.slug) {
-    this.slug = slugify(this.name, { lower: true });
+// ── Generate/update slug whenever name changes ──
+productSchema.pre('save', async function (next) {
+  if (this.isModified('name') || !this.slug) {
+    let baseSlug = slugify(this.name, { lower: true, strict: true });
+    let slug = baseSlug;
+    let counter = 1;
+    // Ensure uniqueness
+    while (await mongoose.model('Product').findOne({ slug, _id: { $ne: this._id } })) {
+      slug = `${baseSlug}-${counter++}`;
+    }
+    this.slug = slug;
   }
   next();
 });
 
-// Virtual: discount percentage
+// ── Also update slug on findOneAndUpdate (admin product edit) ──
+productSchema.pre('findOneAndUpdate', async function (next) {
+  const update = this.getUpdate();
+  if (update && update.name) {
+    let baseSlug = slugify(update.name, { lower: true, strict: true });
+    let slug = baseSlug;
+    let counter = 1;
+    const docId = this.getQuery()._id;
+    while (await mongoose.model('Product').findOne({ slug, _id: { $ne: docId } })) {
+      slug = `${baseSlug}-${counter++}`;
+    }
+    update.slug = slug;
+    this.setUpdate(update);
+  }
+  next();
+});
+
 productSchema.virtual('discountPercent').get(function () {
   if (this.originalPrice && this.originalPrice > this.price) {
     return Math.round(((this.originalPrice - this.price) / this.originalPrice) * 100);
@@ -93,7 +102,6 @@ productSchema.virtual('discountPercent').get(function () {
   return 0;
 });
 
-// Index for search performance
 productSchema.index({ name: 'text', description: 'text', tags: 'text' });
 productSchema.index({ category: 1, featured: 1 });
 productSchema.index({ price: 1 });
