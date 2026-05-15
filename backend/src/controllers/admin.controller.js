@@ -8,7 +8,7 @@ const AppError = require('../utils/AppError');
 const signToken = (id) =>
   jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRE });
 
-// POST /api/admin/login
+// POST /api/admin/login - Admin login
 exports.login = async (req, res, next) => {
   try {
     const { email, password } = req.body;
